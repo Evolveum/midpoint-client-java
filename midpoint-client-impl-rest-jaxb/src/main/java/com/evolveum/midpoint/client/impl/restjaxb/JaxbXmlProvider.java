@@ -19,6 +19,7 @@ package com.evolveum.midpoint.client.impl.restjaxb;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.PushbackInputStream;
 import java.lang.annotation.Annotation;
 import java.lang.reflect.Type;
 
@@ -54,23 +55,31 @@ public class JaxbXmlProvider<T> extends AbstractJAXBProvider<T>{
 
 	@SuppressWarnings("unchecked")
 	@Override
-	public T readFrom(Class<T> clazz, Type arg1, Annotation[] arg2, MediaType arg3, MultivaluedMap<String, String> arg4,
-			InputStream inputStream) throws IOException, WebApplicationException {
+	public T readFrom(Class<T> clazz, Type genericType, Annotation[] annotations, MediaType mediaType, MultivaluedMap<String, String> httpHeaders,
+			InputStream entityStream) throws IOException, WebApplicationException {
 
-		if (inputStream == null || inputStream.available() == 0) {
+		if (entityStream == null) {
 			return null;
 		}
-			try {
 
+		// available() may be zero on a network stream even when the response has a body.
+		PushbackInputStream pushbackInputStream = new PushbackInputStream(entityStream, 1);
+		int firstByte = pushbackInputStream.read();
+		if (firstByte == -1) {
+			return null;
+		}
+		pushbackInputStream.unread(firstByte);
+
+		try {
 			Unmarshaller unmarshaller = jaxbContext.createUnmarshaller();
-			Object object = unmarshaller.unmarshal(inputStream);
+			Object object = unmarshaller.unmarshal(pushbackInputStream);
 			if (object instanceof JAXBElement) {
 				return (T) ((JAXBElement<?>) object).getValue();
 			}
 			return (T) object;
-			} catch (JAXBException e) {
-				throw new IOException(e);
-			}
+		} catch (JAXBException e) {
+			throw new IOException(e);
+		}
 	}
 
 	@SuppressWarnings("unchecked")
